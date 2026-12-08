@@ -25,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 
 public class FlorestMarkers extends JavaPlugin implements CommandExecutor {
@@ -37,6 +38,8 @@ public class FlorestMarkers extends JavaPlugin implements CommandExecutor {
     private final Object saveLock = new Object();
     private ExecutorService saveExecutor;
     private volatile BlueMapAPI blueMapAPI;
+    private Consumer<BlueMapAPI> enableListener;
+    private Consumer<BlueMapAPI> disableListener;
 
     @Override
     public void onEnable() {
@@ -54,20 +57,31 @@ public class FlorestMarkers extends JavaPlugin implements CommandExecutor {
         loadMarkersFromDisk();
         getCommand("map").setExecutor(this);
 
-        BlueMapAPI.onEnable(api -> {
+        enableListener = api -> {
             blueMapAPI = api;
             getLogger().info("BlueMap подключен");
             loadAllMarkers();
-        });
-        BlueMapAPI.onDisable(api -> {
+        };
+        disableListener = api -> {
             if (blueMapAPI == api) {
                 blueMapAPI = null;
             }
-        });
+        };
+        BlueMapAPI.onEnable(enableListener);
+        BlueMapAPI.onDisable(disableListener);
     }
 
     @Override
     public void onDisable() {
+        if (enableListener != null) {
+            BlueMapAPI.unregisterListener(enableListener);
+            enableListener = null;
+        }
+        if (disableListener != null) {
+            BlueMapAPI.unregisterListener(disableListener);
+            disableListener = null;
+        }
+        blueMapAPI = null;
         if (saveExecutor != null) {
             saveExecutor.shutdown();
             try {
