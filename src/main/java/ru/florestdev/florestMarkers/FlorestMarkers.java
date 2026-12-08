@@ -22,6 +22,9 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 public class FlorestMarkers extends JavaPlugin implements CommandExecutor {
@@ -32,10 +35,12 @@ public class FlorestMarkers extends JavaPlugin implements CommandExecutor {
     private File file;
     private final Map<UUID, MarkerEntry> markers = new ConcurrentHashMap<>();
     private final Object saveLock = new Object();
+    private ExecutorService saveExecutor;
     private volatile BlueMapAPI blueMapAPI;
 
     @Override
     public void onEnable() {
+        saveExecutor = Executors.newSingleThreadExecutor(r -> new Thread(r, "FlorestMarkers-IO"));
         file = new File(getDataFolder(), "markers.yml");
         if (!file.exists()) {
             try {
@@ -54,6 +59,27 @@ public class FlorestMarkers extends JavaPlugin implements CommandExecutor {
             getLogger().info("BlueMap подключен");
             loadAllMarkers();
         });
+        BlueMapAPI.onDisable(api -> {
+            if (blueMapAPI == api) {
+                blueMapAPI = null;
+            }
+        });
+    }
+
+    @Override
+    public void onDisable() {
+        if (saveExecutor != null) {
+            saveExecutor.shutdown();
+            try {
+                if (!saveExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                    saveExecutor.shutdownNow();
+                }
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                saveExecutor.shutdownNow();
+            }
+        }
+        saveSnapshot();
     }
 
     @Override
@@ -95,7 +121,7 @@ public class FlorestMarkers extends JavaPlugin implements CommandExecutor {
                 loc.getZ()
         );
         markers.put(entry.id(), entry);
-        saveSnapshot();
+        saveAsync();
         addMarker(entry);
 
         player.sendMessage("§aМетка создана: §f" + name);
@@ -204,7 +230,20 @@ public class FlorestMarkers extends JavaPlugin implements CommandExecutor {
         );
     }
 
+    private void saveAsync() {
+        if (saveExecutor == null || saveExecutor.isShutdown()) {
+            saveSnapshot();
+            return;
+        }
+        YamlConfiguration yaml = buildSnapshotYaml();
+        saveExecutor.execute(() -> writeYaml(yaml));
+    }
+
     private void saveSnapshot() {
+        writeYaml(buildSnapshotYaml());
+    }
+
+    private YamlConfiguration buildSnapshotYaml() {
         YamlConfiguration yaml = new YamlConfiguration();
         for (MarkerEntry entry : markers.values()) {
             String key = entry.id().toString();
@@ -214,6 +253,10 @@ public class FlorestMarkers extends JavaPlugin implements CommandExecutor {
             yaml.set(key + ".y", entry.y());
             yaml.set(key + ".z", entry.z());
         }
+        return yaml;
+    }
+
+    private void writeYaml(YamlConfiguration yaml) {
         synchronized (saveLock) {
             try {
                 yaml.save(file);
