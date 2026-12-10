@@ -1,5 +1,5 @@
 name: FlorestMarkers
-prefix: RTPOnDown
+prefix: FlorestMarkers
 version: '4.0'
 
 main: ru.florestdev.florestMarkers.FlorestMarkers
