@@ -1,6 +1,6 @@
 name: FlorestMarkers
 prefix: FlorestMarkers
-version: '4.0'
+version: '5.0'
 
 main: ru.florestdev.florestMarkers.FlorestMarkers
 api-version: '1.21'
